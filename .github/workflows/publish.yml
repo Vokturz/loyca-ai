@@ -42,6 +42,17 @@ jobs:
         with:
           targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
 
+      - name: Cache Rust build
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
+
       - name: Install dependencies (Ubuntu only)
         if: matrix.platform == 'ubuntu-22.04'
         run: |
@@ -63,9 +74,15 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tagName: app-v__VERSION__
-          releaseName: "App v__VERSION__"
-          releaseBody: "See the assets to download this version and install."
+          tagName: v__VERSION__
+          releaseName: "Loyca.ai v__VERSION__"
+          releaseBody: |
+            **Loyca.ai v__VERSION__**
+
+            Download the installer for your operating system below:
+            - 🐧 Linux (.AppImage, .deb, or .rpm)
+            - 🍎 macOS (.dmg or .tar.gz)
+            - 🪟 Windows (.exe or .msi)
           releaseDraft: true
           prerelease: false
           args: ${{ matrix.args }}
