@@ -1,24 +1,30 @@
 use contextual_bandit::{manager as cb_manager, notifications};
 use embedding::service::EmbeddingManager;
-use llm::mcp;
+use llm::{mcp_client, mcp_server, LoycaServer};
 use ocr::OcrManager;
 use screenshots::Screen;
+use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
-use crate::llm::local_tools::LocalToolRegistry;
 mod background_tasks;
 mod constants;
 mod contextual_bandit;
 mod embedding;
 mod helpers;
 mod llm;
+mod logging;
 mod ocr;
 mod sql;
 mod window_manager;
 
 #[tauri::command]
 async fn create_avatar_window(app_handle: AppHandle) -> Result<(), String> {
-    let screens = Screen::all().map_err(|e| format!("Failed to get screens: {}", e))?;
+    tracing::info!("Creating avatar window");
+    let screens = Screen::all().map_err(|e| {
+        let error_msg = format!("Failed to get screens: {}", e);
+        tracing::error!("{}", error_msg);
+        error_msg
+    })?;
     let screen = screens.first().ok_or("No screens found")?;
 
     let avatar_width = 200.0;
@@ -40,18 +46,31 @@ async fn create_avatar_window(app_handle: AppHandle) -> Result<(), String> {
         .transparent(true)
         .shadow(false)
         .build()
-        .map_err(|e| format!("Failed to create avatar window: {}", e))?;
+        .map_err(|e| {
+            let error_msg = format!("Failed to create avatar window: {}", e);
+            tracing::error!("{}", error_msg);
+            error_msg
+        })?;
+    tracing::info!(
+        "Avatar window created successfully at position ({}, {})",
+        x_position,
+        y_position
+    );
     Ok(())
 }
 
 #[tauri::command]
 async fn create_main_window(app_handle: AppHandle) -> Result<(), String> {
+    tracing::info!("Creating or focusing main window");
     // Check if main window already exists
     if let Some(main_window) = app_handle.get_webview_window("main") {
         // Window exists, just focus it
-        main_window
-            .set_focus()
-            .map_err(|e| format!("Failed to focus main window: {}", e))?;
+        main_window.set_focus().map_err(|e| {
+            let error_msg = format!("Failed to focus main window: {}", e);
+            tracing::error!("{}", error_msg);
+            error_msg
+        })?;
+        tracing::info!("Main window focused successfully");
         return Ok(());
     }
 
@@ -59,8 +78,8 @@ async fn create_main_window(app_handle: AppHandle) -> Result<(), String> {
     let screens = Screen::all().map_err(|e| format!("Failed to get screens: {}", e))?;
     let screen = screens.first().ok_or("No screens found")?;
 
-    let window_width = 800.0;
-    let window_height = 1000.0;
+    let window_width = 1200.0;
+    let window_height = 900.0;
 
     // Center the window
     let x_position = (screen.display_info.width as f64 - window_width) / 2.0;
@@ -77,13 +96,24 @@ async fn create_main_window(app_handle: AppHandle) -> Result<(), String> {
         .transparent(false)
         .shadow(true)
         .build()
-        .map_err(|e| format!("Failed to create main window: {}", e))?;
+        .map_err(|e| {
+            let error_msg = format!("Failed to create main window: {}", e);
+            tracing::error!("{}", error_msg);
+            error_msg
+        })?;
 
+    tracing::info!(
+        "Main window created successfully at position ({}, {})",
+        x_position,
+        y_position
+    );
+    tracing::info!("Avatar window closed successfully");
     Ok(())
 }
 
 #[tauri::command]
 async fn close_app(app_handle: AppHandle) -> Result<(), String> {
+    tracing::info!("Closing application");
     // Close avatar window if it exists
     if let Some(avatar_window) = app_handle.get_webview_window("avatar") {
         avatar_window
@@ -99,16 +129,18 @@ async fn close_app(app_handle: AppHandle) -> Result<(), String> {
     }
 
     // Shutdown all MCP clients
-    let mcp_manager = app_handle.state::<mcp::McpManager>();
+    let mcp_manager = app_handle.state::<mcp_client::McpClientManager>();
     mcp_manager.shutdown_all().await;
 
     cb_manager::save_bandit_agent()?;
 
+    tracing::info!("Application closed successfully");
     Ok(())
 }
 
 #[tauri::command]
 async fn close_avatar_window(app_handle: AppHandle) -> Result<(), String> {
+    tracing::info!("Closing avatar window");
     // Close avatar window if it exists
     if let Some(avatar_window) = app_handle.get_webview_window("avatar") {
         avatar_window
@@ -162,9 +194,22 @@ async fn set_config_value(app_handle: AppHandle, key: &str, value: &str) -> Resu
         sql::queries::unfocus_current_app().ok(); // unfocus current app
     }
 
-    app_handle
-        .emit("set-config-value", ())
-        .map_err(|e| format!("Failed to emit set-config-value event: {}", e))?;
+    app_handle.emit("set-config-value", ()).map_err(|e| {
+        let error_msg = format!("Failed to emit set-config-value event: {}", e);
+        tracing::error!("{}", error_msg);
+        error_msg
+    })?;
+    let log_value = if key.contains("api_key") {
+        let visible_chars = 5.min(value.len());
+        format!(
+            "{}{}",
+            &value[..visible_chars],
+            "*".repeat(value.len().saturating_sub(visible_chars))
+        )
+    } else {
+        value.to_string()
+    };
+    tracing::info!("Set config value: {} = {}", key, log_value);
     Ok(())
 }
 
@@ -173,35 +218,55 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
+            // Initialize logging first
+            let app_data_dir = app.path().app_data_dir().unwrap();
+            if let Err(e) = logging::init_logging(&app_data_dir) {
+                eprintln!("Failed to initialize logging: {}", e);
+                std::process::exit(1);
+            }
+
+            // Clean up old log files (older than 3 days)
+            if let Err(e) = logging::cleanup_old_logs(&app_data_dir, 3) {
+                tracing::warn!("Failed to cleanup old logs: {}", e);
+            }
+
+            tracing::info!("Starting Loyca.ai application");
+
             if let Err(e) = sql::init(app) {
-                eprintln!("Failed to initialize database: {}", e);
+                tracing::error!("Failed to initialize database: {}", e);
                 std::process::exit(1);
             }
             sql::queries::delete_windows_info_older_than(3600 * 24).ok(); // Clear all info older than 1 day
 
             // Initialize bandit agent
             if let Err(e) = contextual_bandit::manager::initialize_bandit_agent() {
-                eprintln!("Failed to initialize bandit agent: {}", e);
+                tracing::error!("Failed to initialize bandit agent: {}", e);
             }
 
             // Get app data directory for MCP config and initialize manager
             let app_data_dir = app.path().app_data_dir().unwrap();
             let config_path = app_data_dir.join("mcp_config.json");
-            let mcp_manager = mcp::McpManager::with_config_path(config_path);
+            let mcp_manager = mcp_client::McpClientManager::with_config_path(config_path);
 
-            // Store the manager in app state
+            // Store the MCP client manager in app state
             app.manage(mcp_manager.clone());
+
+            // Initialize MCP server manager
+            let mcp_server_manager =
+                Arc::new(mcp_server::McpServerManager::new(app.handle().clone()));
+            app.manage(mcp_server_manager.clone());
 
             // Initialize MCP manager and load servers from config
             tauri::async_runtime::spawn(async move {
                 // Load existing servers from config file
                 if let Err(e) = mcp_manager.load_servers_from_config().await {
-                    eprintln!("Failed to load MCP servers from config: {}", e);
+                    tracing::error!("Failed to load MCP servers from config: {}", e);
                 }
             });
 
             // Update Local Tools
-            sql::queries::update_local_tools(LocalToolRegistry::tools())?;
+            let loyca_server = LoycaServer::new(app.handle().clone());
+            sql::queries::update_local_tools(loyca_server.list_tools(false))?;
 
             Ok(())
         })
@@ -256,15 +321,19 @@ pub fn run() {
             cb_manager::restart_contextual_bandit,
             notifications::send_notification,
             notifications::handle_notification_response,
-            // MCP
-            mcp::add_mcp_server,
-            mcp::remove_mcp_server,
-            mcp::list_mcp_servers,
-            mcp::is_mcp_server_running,
-            mcp::get_mcp_server_config,
-            mcp::list_mcp_tools,
-            mcp::update_tool_status,
-            mcp::update_tool_status_by_server,
+            // MCP Client
+            mcp_client::add_mcp_server,
+            mcp_client::remove_mcp_server,
+            mcp_client::list_mcp_servers,
+            mcp_client::is_mcp_server_running,
+            mcp_client::get_mcp_server_config,
+            mcp_client::list_mcp_tools,
+            mcp_client::update_tool_status,
+            mcp_client::update_tool_status_by_server,
+            // MCP Server
+            mcp_server::start_mcp_server,
+            mcp_server::stop_mcp_server,
+            mcp_server::get_mcp_server_status,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

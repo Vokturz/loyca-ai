@@ -26,22 +26,44 @@ pub fn insert_tools(server: String, tools: Vec<rmcp::model::Tool>) -> Result<i64
 pub fn update_local_tools(tools: Vec<Tool>) -> Result<i64, DataError> {
     let conn = get_conn()?;
 
-    conn.execute("DELETE FROM tools WHERE server = '_local'", ())?;
+    // Build a list of tool names from the provided tools
+    let tool_names: Vec<String> = tools.iter().map(|t| t.function.name.clone()).collect();
 
+    if !tool_names.is_empty() {
+        // Build placeholders like (?, ?, ?, ...)
+        let placeholders = tool_names
+            .iter()
+            .map(|_| "?".to_string())
+            .collect::<Vec<_>>()
+            .join(", ");
+
+        // Delete local tools NOT in the new list
+        let mut stmt = conn.prepare(&format!(
+            "DELETE FROM tools WHERE server = '_local' AND name NOT IN ({})",
+            placeholders
+        ))?;
+
+        let params: Vec<&dyn rusqlite::ToSql> = tool_names
+            .iter()
+            .map(|n| n as &dyn rusqlite::ToSql)
+            .collect();
+        stmt.execute(rusqlite::params_from_iter(params))?;
+    } else {
+        // If no tools provided, remove all local ones
+        conn.execute("DELETE FROM tools WHERE server = '_local'", ())?;
+    }
+
+    // Insert (or keep) the current ones
     for tool in tools {
         conn.execute(
-            "INSERT INTO tools (
-                server,
-                name,
-                description
-            ) VALUES (?1, ?2, ?3) ON CONFLICT DO NOTHING",
+            "INSERT INTO tools (server, name, description)
+             VALUES (?1, ?2, ?3)
+             ON CONFLICT(server, name) DO UPDATE SET description = excluded.description",
             rusqlite::params!["_local", &tool.function.name, &tool.function.description],
         )?;
     }
 
-    let id = conn.last_insert_rowid();
-
-    Ok(id)
+    Ok(conn.last_insert_rowid())
 }
 
 /// Inserts a new chat message into the database

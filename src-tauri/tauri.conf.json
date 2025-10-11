@@ -13,8 +13,8 @@
     "windows": [
       {
         "title": "Loyca.ai - Configuration",
-        "width": 800,
-        "height": 1000,
+        "width": 1200,
+        "height": 900,
         "center": true
       }
     ],
@@ -54,7 +54,14 @@
                 }
               ]
             },
-            "opener:allow-open-path",
+            {
+              "identifier": "opener:allow-open-path",
+              "allow": [
+                {
+                  "path": "$APPDATA"
+                }
+              ]
+            },
             "opener:default"
           ]
         }

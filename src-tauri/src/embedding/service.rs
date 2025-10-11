@@ -141,8 +141,7 @@ impl EmbeddingService {
 
         let weights_filename = if let Some(path) = cache.repo(repo.clone()).get("model.safetensors")
         {
-            #[cfg(debug_assertions)]
-            println!("Debug: Embeddings - Using cached weights file");
+            tracing::info!("Embeddings - Using cached weights file");
             path
         } else {
             api.download_with_progress("model.safetensors", progress_tracker)
@@ -171,7 +170,7 @@ impl EmbeddingService {
         if let Some(act) = value.get("hidden_act").and_then(|v| v.as_str()) {
             let act_lc = act.to_ascii_lowercase();
             if act_lc != "gelu" && act_lc != "geluapproximate" && act_lc != "relu" {
-                eprintln!(
+                tracing::error!(
                     "Unsupported activation function '{}', defaulting to 'gelu'",
                     act
                 );

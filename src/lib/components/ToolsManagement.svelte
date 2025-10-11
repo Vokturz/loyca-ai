@@ -132,11 +132,14 @@
 </script>
 
 <div class="space-y-6">
+    <!-- MCP Client Servers Section -->
     <div class="flex items-center justify-between">
         <div>
-            <h2 class="text-3xl font-bold tracking-tight mb-2">MCP Servers</h2>
+            <h2 class="text-3xl font-bold tracking-tight mb-2">
+                MCP Client Servers
+            </h2>
             <p class="text-muted-foreground">
-                Manage Model Context Protocol servers and their tools
+                Manage external Model Context Protocol servers and their tools
             </p>
         </div>
 
@@ -265,7 +268,7 @@
         </div>
     {:else}
         <div class="grid gap-6">
-            {#each servers as serverName}
+            {#each servers as serverName (serverName)}
                 <McpServerCard
                     {serverName}
                     bind:error
@@ -282,7 +285,7 @@
         </Button>
     </div>
 
-    <div class="border-b border-gray-200 my-4"></div>
+    <div class="border-t border-gray-200 my-6"></div>
     <div class="flex flex-col gap-y-2">
         <div>
             <h2 class="text-3xl font-bold tracking-tight mb-2">Local Tools</h2>

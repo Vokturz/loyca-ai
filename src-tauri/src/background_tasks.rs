@@ -39,10 +39,10 @@ async fn start_automatic_intention_analysis(
             .await
             {
                 Ok(intention_data) => {
-                    #[cfg(debug_assertions)]
-                    println!(
+                    tracing::info!(
                         "Automatic analysis: {} - {}",
-                        intention_data.llm_user_state, intention_data.llm_user_intention
+                        intention_data.llm_user_state,
+                        intention_data.llm_user_intention
                     );
 
                     // Generate bandit context and determine chosen arm
@@ -55,30 +55,20 @@ async fn start_automatic_intention_analysis(
                             )
                             .await
                             {
-                                Ok(_chosen_arm) => {
-                                    #[cfg(debug_assertions)]
-                                    println!(
+                                Ok(chosen_arm) => tracing::info!(
                                     "Bandit decision for user intention: {} (0=no_assist, 1=assist)",
-                                    _chosen_arm
-                                );
-                                }
-                                Err(_e) => {
-                                    #[cfg(debug_assertions)]
-                                    eprintln!("Failed to determine chosen arm: {}", _e);
-                                }
+                                    chosen_arm
+                                ),
+                                Err(e) => tracing::error!("Failed to determine chosen arm: {}", e),
                             }
                         }
-                        Err(_e) => {
-                            #[cfg(debug_assertions)]
-                            eprintln!("Failed to generate bandit context: {}", _e);
-                        }
+                        Err(e) => tracing::error!("Failed to generate bandit context: {}", e),
                     }
                 }
                 Err(e) => {
                     // Don't log every error as it's normal to have periods without transitions
                     if !e.contains("No transitions found") {
-                        #[cfg(debug_assertions)]
-                        eprintln!("User intention analysis failed: {}", e);
+                        tracing::error!("User intention analysis failed: {}", e);
                     }
                 }
             }
@@ -116,17 +106,20 @@ async fn start_automatic_screenshots(
             )
             .await
             {
-                Ok(_window_info) => {
-                    #[cfg(debug_assertions)]
-                    println!(
-                        "Debug: Automatic screenshot: {} - {} - {}",
-                        _window_info.title, _window_info.llm_category, _window_info.llm_keywords
-                    );
+                Ok(window_info) => {
+                    if !window_info.llm_description.is_empty() {
+                        tracing::info!(
+                            "Automatic screenshot: {} - {}",
+                            window_info.title,
+                            window_info.llm_category
+                        );
+                    }
                 }
                 Err(e) => {
                     if !e.contains("Avoiding reprocessing") {
-                        #[cfg(debug_assertions)]
-                        eprintln!("Debug: Automatic screenshot failed: {}", e);
+                        tracing::error!("Automatic screenshot failed: {}", e);
+                    } else {
+                        tracing::warn!("{}", e);
                     }
                 }
             }
@@ -147,16 +140,14 @@ pub async fn stop_all_background_tasks() -> Result<(), String> {
     let mut intention_handle = INTENTION_TASK_HANDLE.lock().unwrap();
     if let Some(handle) = intention_handle.take() {
         handle.abort();
-        #[cfg(debug_assertions)]
-        println!("Debug: Stopped automatic intention analysis");
+        tracing::info!("Stopped automatic intention analysis");
     }
 
     // Stop screenshots
     let mut screenshot_handle = SCREENSHOT_TASK_HANDLE.lock().unwrap();
     if let Some(handle) = screenshot_handle.take() {
         handle.abort();
-        #[cfg(debug_assertions)]
-        println!("Debug: Stopped automatic screenshots");
+        tracing::info!("Stopped automatic screenshots");
     }
 
     Ok(())
@@ -184,9 +175,8 @@ async fn start_background_tasks_from_config(app_handle: AppHandle) -> Result<Str
     // Start screenshot task
     if screenshot_delay > 0 {
         start_automatic_screenshots(app_handle.clone(), screenshot_delay).await?;
-        #[cfg(debug_assertions)]
-        println!(
-            "Debug: Started automatic screenshots with {} second intervals",
+        tracing::info!(
+            "Started automatic screenshots with {} second intervals",
             screenshot_delay
         );
     }
@@ -195,9 +185,8 @@ async fn start_background_tasks_from_config(app_handle: AppHandle) -> Result<Str
     if intention_delay > 0 {
         start_automatic_intention_analysis(app_handle, intention_delay, window_time_minutes)
             .await?;
-        #[cfg(debug_assertions)]
-        println!(
-            "Debug: Started automatic intention analysis with {} minute intervals",
+        tracing::info!(
+            "Started automatic intention analysis with {} minute intervals",
             intention_delay
         );
     }
@@ -224,8 +213,7 @@ pub fn init_background_task_manager(app_handle: AppHandle) {
     // Start initial background tasks
     tauri::async_runtime::spawn(async move {
         if let Err(e) = manage_background_tasks(app_handle).await {
-            #[cfg(debug_assertions)]
-            eprintln!("Debug: Failed to start initial background tasks: {}", e);
+            tracing::error!("Failed to start initial background tasks: {}", e);
         }
     });
 }

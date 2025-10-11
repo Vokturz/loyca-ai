@@ -6,9 +6,11 @@
     import ActionPanel from "$lib/components/ActionPanel.svelte";
     import AlertModal from "$lib/components/AlertModal.svelte";
     import { onMount } from "svelte";
-    import { Bird, RotateCcw } from "lucide-svelte";
+    import { Bird, Folder, RotateCcw } from "lucide-svelte";
     import Label from "./ui/label/label.svelte";
     import Input from "./ui/input/input.svelte";
+    import { openPath } from "@tauri-apps/plugin-opener";
+    import { globalConfig } from "$lib/stores/globalConfig.svelte";
 
     let error = $state<string>("");
     let avatarWindow: Window | null = $state(null);
@@ -84,20 +86,18 @@
     });
 </script>
 
-<div class="max-w-4xl mx-auto space-y-8">
-    <div>
-        <h2 class="text-3xl font-bold tracking-tight mb-2">Testing</h2>
-        <p class="text-muted-foreground mb-6">
-            Test your AI configuration and analyze screenshots
-        </p>
+<div class="max-w-4xl mx-auto space-y-4">
+    <div class="flex items-center gap-4">
+        <h2 class="text-3xl font-bold tracking-tight">Testing</h2>
+        <p class="text-muted-foreground">Test Loyca.AI logic</p>
     </div>
 
-    <div class="grid grid-cols-1 gap-8 lg:grid-cols-2 lg:items-start">
+    <div class="grid grid-cols-1 gap-2 lg:grid-cols-2 lg:items-start">
         <div class="space-y-6">
             <ActionPanel bind:error />
         </div>
 
-        <div class="lg:sticky lg:top-8">
+        <div class="lg:mt-8">
             <!-- Generate Fake Suggestion -->
             <div class="p-4 rounded-lg border bg-white space-y-4">
                 <div class="space-y-1">
@@ -163,12 +163,12 @@
     <hr class="border-t border-border" />
 
     <!-- Controls section at the bottom -->
-    <div class="space-y-4 z-30">
+    <div class="max-w-2xl mx-auto space-y-2 z-30">
         <h3 class="text-xl font-semibold">Controls</h3>
 
         <!-- Avatar decoration switch -->
         <div
-            class="flex items-center justify-between p-4 rounded-lg border bg-white"
+            class="flex items-center justify-between px-4 py-2 rounded-lg border bg-white"
         >
             <div class="space-y-1">
                 <h4 class="text-sm font-medium">Avatar Window Decorations</h4>
@@ -178,9 +178,28 @@
             </div>
             <Switch bind:checked={avatarWindowDecorations} />
         </div>
+        <!-- Open App folder -->
+        <div
+            class="flex items-center justify-between px-4 py-2 rounded-lg border bg-white"
+        >
+            <div class="space-y-1">
+                <h4 class="text-sm font-medium">Open Loyca.ai folder</h4>
+                <p class="text-sm text-muted-foreground">
+                    Open the Loyca.ai folder in the file explorer
+                </p>
+            </div>
+            <Button
+                variant="outline"
+                onclick={() => openPath(globalConfig.app_path)}
+                class="w-36"
+            >
+                <Folder class="w-4 h-4 mr-2" />
+                Open Folder
+            </Button>
+        </div>
         <!-- Restart bandit button -->
         <div
-            class="z-30 flex items-center justify-between p-4 rounded-lg border bg-white"
+            class="z-30 flex items-center justify-between px-4 py-2 rounded-lg border bg-white"
         >
             <div class="space-y-1">
                 <h4 class="text-sm font-medium">Contextual Bandit</h4>
@@ -192,8 +211,9 @@
                 variant="destructive"
                 onclick={() => (showRestartDialog = true)}
                 disabled={isRestarting}
+                class="w-36"
             >
-                <RotateCcw class="w-4 h-4 mr-2" />
+                <RotateCcw class="w-4 h-4" />
                 {isRestarting ? "Restarting..." : "Restart Bandit"}
             </Button>
         </div>
@@ -210,7 +230,7 @@
 
         <!-- Restart avatar window -->
         <div
-            class="z-30 flex items-center justify-between p-4 rounded-lg border bg-white"
+            class="z-30 flex items-center justify-between px-4 py-2 rounded-lg border bg-white"
         >
             <div class="space-y-1">
                 <h4 class="text-sm font-medium">Restart Avatar</h4>
@@ -222,10 +242,9 @@
                 variant="default"
                 disabled={isAvatarRestarting}
                 onclick={() => handleRestartAvatar()}
+                class="w-36"
             >
-                <Bird
-                    class={`w-4 h-4 mr-2 ${isAvatarRestarting ? "animate-spin" : ""}`}
-                />
+                <Bird class="w-4 h-4" />
                 Restart Avatar
             </Button>
         </div>

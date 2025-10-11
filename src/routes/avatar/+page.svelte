@@ -239,6 +239,7 @@
 
         const unlistenComplete = await listen("call-complete", () => {
             isStreaming = false;
+            isThinking = false;
         });
 
         const unlistenErrors = await listen<string>("error", (event) => {

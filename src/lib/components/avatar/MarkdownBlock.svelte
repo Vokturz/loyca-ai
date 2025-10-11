@@ -1,5 +1,4 @@
 <script lang="ts">
-    import { onMount } from "svelte";
     import { openUrl } from "@tauri-apps/plugin-opener";
     import { renderMarkdown } from "$lib/utils/messageParser";
 

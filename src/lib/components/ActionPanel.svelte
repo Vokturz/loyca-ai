@@ -113,7 +113,7 @@
         </Card.Description>
     </Card.Header>
     <Card.Content class="flex items-center  flex-col space-y-4">
-        <div class="grid grid-cols-2 gap-4">
+        <div class="grid grid-cols-2 gap-2">
             <Button
                 variant="outline"
                 class="w-full"
@@ -123,7 +123,7 @@
                     currentAction = "screenshot";
                 }}
             >
-                <Camera class="mr-2 h-4 w-4" />
+                <Camera class="h-4 w-4" />
                 Get Active Window
             </Button>
             <Button
@@ -135,7 +135,7 @@
                     currentAction = "analyze";
                 }}
             >
-                <Brain class="mr-2 h-4 w-4" />
+                <Brain class="h-4 w-4" />
                 Analyze User Intention
             </Button>
             <Button
@@ -147,7 +147,7 @@
                     currentAction = "ocr";
                 }}
             >
-                <TextSelect class="mr-2 h-4 w-4" />
+                <TextSelect class="h-4 w-4" />
                 Active Window OCR
             </Button>
             <Button
@@ -159,7 +159,7 @@
                     currentAction = "screenshot_context";
                 }}
             >
-                <AppWindow class="mr-2 h-4 w-4" />
+                <AppWindow class="h-4 w-4" />
                 Get Screenshots Context
             </Button>
         </div>

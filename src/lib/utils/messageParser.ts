@@ -96,64 +96,72 @@ export function parseMessage(text: string): MessagePart[] {
   return parts;
 }
 
-// A utility to render markdown content to HTML
 export function renderMarkdown(markdownContent: string): string {
   return marked.parse(markdownContent) as string;
 }
 
-// You can keep the demo message function here if you like
 export function createDemoMessage(): string {
-  return `# Welcome! 👋
+  return `## Welcome to Loyca AI! 👋🐦
 
-Click my avatar to hide or show \`this\` message.
+I'm ready to assist you and provide valuable insights!
 
-<think>
-Here's a breakdown of the plan:
-1. Greet the user.
-2. Explain how to use the interface.
-3. Provide a code example.
-4. Show off the new "thinking" feature.
-</think>
-
-You can find a link [here](https://tauri.app).
-
-\`\`\`python
-def fibonacci(n):
-  if n <= 1:
-      return n
-  else:
-      return fibonacci(n-1) + fibonacci(n-2)
-
-def factorial(n):
-  if n == 0:
-      return 1
-  else:
-      return n * factorial(n-1)
-
-def gcd(a, b):
-  if b == 0:
-      return a
-  else:
-      return gcd(b, a % b)
-
-def lcm(a, b):
-  return abs(a*b) // gcd(a, b)
-
-def quick_sort(arr):
-  if len(arr) <= 1:
-      return arr
-  pivot = arr[len(arr) // 2]
-  left = [x for x in arr if x < pivot]
-  middle = [x for x in arr if x == pivot]
-  right = [x for x in arr if x > pivot]
-  return quick_sort(left) + middle + quick_sort(right)
-
-\`\`\`
-
-- List item 1
-- List item 2
-
-1. Number 1
-2. Number 2
+- Click my avatar to hide or show \`this\` message.
+- Visit the project's GitHub repository [here](https://github.com/Vokturz/loyca-ai).
 `;
 }
+
+// export function createDemoMessage(): string {
+//   return `# Welcome! 👋
+
+// Click my avatar to hide or show \`this\` message.
+
+// <think>
+// Here's a breakdown of the plan:
+// 1. Greet the user.
+// 2. Explain how to use the interface.
+// 3. Provide a code example.
+// 4. Show off the new "thinking" feature.
+// </think>
+
+// You can find a link [here](https://tauri.app).
+
+// \`\`\`python
+// def fibonacci(n):
+//   if n <= 1:
+//       return n
+//   else:
+//       return fibonacci(n-1) + fibonacci(n-2)
+
+// def factorial(n):
+//   if n == 0:
+//       return 1
+//   else:
+//       return n * factorial(n-1)
+
+// def gcd(a, b):
+//   if b == 0:
+//       return a
+//   else:
+//       return gcd(b, a % b)
+
+// def lcm(a, b):
+//   return abs(a*b) // gcd(a, b)
+
+// def quick_sort(arr):
+//   if len(arr) <= 1:
+//       return arr
+//   pivot = arr[len(arr) // 2]
+//   left = [x for x in arr if x < pivot]
+//   middle = [x for x in arr if x == pivot]
+//   right = [x for x in arr if x > pivot]
+//   return quick_sort(left) + middle + quick_sort(right)
+
+// \`\`\`
+
+// - List item 1
+// - List item 2
+
+// 1. Number 1
+// 2. Number 2
+// `;
+// }

@@ -75,9 +75,12 @@ pub fn add_app(
                         )?;
 
                         #[cfg(debug_assertions)]
-                        println!(
-                            "Debug: From {} ({}) -> To {} ({})",
-                            prev_pid, prev_title, pid, title
+                        tracing::debug!(
+                            "From {} ({}) -> To {} ({})",
+                            prev_pid,
+                            prev_title,
+                            pid,
+                            title
                         );
                     }
                 }
@@ -109,13 +112,11 @@ pub fn add_app(
                     rusqlite::params![pid],
                 )?;
 
-                #[cfg(debug_assertions)]
-                println!("Debug: Transition from {} to {}", prev_app.pid, pid);
+                tracing::debug!("Transition from {} to {}", prev_app.pid, pid);
             }
         }
-        Err(_e) => {
-            #[cfg(debug_assertions)]
-            println!("Error {}", _e);
+        Err(e) => {
+            tracing::debug!("Error {}", e);
 
             // No previously focused app, this is the first app
             conn.execute(
@@ -185,8 +186,7 @@ pub fn delete_windows_info_older_than(seconds: i64) -> Result<(), DataError> {
     let date_time = Utc.timestamp_opt(date as i64, 0).unwrap();
     let date_time_str = date_time.format("%Y-%m-%d %H:%M:%S").to_string();
 
-    #[cfg(debug_assertions)]
-    println!("Deleting windows info older than {}", date_time);
+    tracing::info!("Deleting windows info older than {}", date_time);
 
     let mut stmt = conn.prepare("DELETE FROM windows_info WHERE created_at < ?1 RETURNING id")?;
     let deleted_window_ids: Vec<i64> = stmt

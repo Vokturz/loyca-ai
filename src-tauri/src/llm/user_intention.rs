@@ -280,8 +280,7 @@ async fn extract_user_intention_at_time(
         context_parts.join(""),
     );
 
-    #[cfg(debug_assertions)]
-    println!("User intention prompt:\n{}", user_prompt);
+    tracing::debug!("User intention prompt:\n{}", user_prompt);
 
     // Prepare messages for LLM with few-shot examples
     let mut messages = get_few_shot_messages();
@@ -306,8 +305,7 @@ async fn extract_user_intention_at_time(
     let user_intention_embedding = create_embedding_internal(&app_handle, intention.clone(), true)
         .await
         .unwrap_or_else(|_e| {
-            #[cfg(debug_assertions)]
-            println!("Failed to create embedding for description: {}", _e);
+            tracing::error!("Failed to create embedding for description: {}", _e);
             vec![0.0; EMBEDDING_SIZE]
         });
 

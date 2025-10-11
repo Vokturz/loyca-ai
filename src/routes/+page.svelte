@@ -188,11 +188,11 @@
                     <WindowInfoPanel />
                 </div>
             {:else if activeSection === "bandit"}
-                <div class="max-w-6xl mx-auto space-y-8">
+                <div class="max-w-4xl mx-auto space-y-8">
                     <BanditStatsPanel />
                 </div>
             {:else if activeSection === "mcp"}
-                <div class="max-w-6xl mx-auto space-y-8">
+                <div class="max-w-3xl mx-auto space-y-8">
                     <ToolsManagement />
                 </div>
             {:else if activeSection === "chat-history"}

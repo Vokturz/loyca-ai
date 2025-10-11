@@ -90,6 +90,7 @@ pub async fn take_screenshot(
 
                 if is_loyca_avatar {
                     // Return immediately if it's Loyca.AI avatar
+                    tracing::debug!("Loyca.AI avatar detected, skipping analysis");
                     return Ok(window_info_data);
                 }
 
@@ -102,8 +103,7 @@ pub async fn take_screenshot(
                         )
                         .await
                         .unwrap_or_else(|e| {
-                            #[cfg(debug_assertions)]
-                            println!("Failed to create embedding for description: {}", e);
+                            tracing::error!("Failed to create embedding for description: {}", e);
                             vec![0.0; EMBEDDING_SIZE]
                         });
 
@@ -121,19 +121,19 @@ pub async fn take_screenshot(
                         return Ok(updated_window_info);
                     }
                     Err(e) => {
+                        tracing::error!("Failed to analyze image: {}", e);
                         return Err(format!("Failed to analyze image: {}", e));
                     }
                 }
             }
 
             Err(e) => {
-                #[cfg(debug_assertions)]
-                println!("Failed to add app info: {}", e);
-
+                tracing::error!("Failed to add app info: {}", e);
                 return Err(format!("Failed to add app info: {}", e));
             }
         }
     }
+    tracing::error!("Failed to get window info");
     return Err("Failed to get window info".to_string());
 }
 
@@ -307,11 +307,7 @@ async fn analyze_image(
             category,
         })
     } else {
-        #[cfg(debug_assertions)]
-        println!(
-            "analyze_image: Some of the XML tags are missing: {}",
-            llm_response
-        );
+        tracing::error!("Failed to parse XML tags from response: {}", llm_response);
         Err(format!(
             "Failed to parse XML tags from response: {}",
             llm_response

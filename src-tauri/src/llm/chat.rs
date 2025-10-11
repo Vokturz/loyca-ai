@@ -3,7 +3,8 @@ use crate::{
     helpers::emit_error,
     llm::{
         client::{LLMClient, CANCELLATION_TOKEN},
-        mcp::McpManager,
+        mcp_client::McpClientManager,
+        mcp_server::LoycaServer,
         model::{Function, Message, Tool},
         system_prompts::CHAT_SYSTEM_PROMPT,
     },
@@ -70,7 +71,8 @@ pub async fn call_model(
     messages.push(Message::user(prompt.clone(), None));
 
     // Get all MCP tools and convert them to the expected format
-    let mcp_manager = app_handle.state::<McpManager>();
+    let loyca_server = LoycaServer::new(app_handle.clone());
+    let mcp_manager = app_handle.state::<McpClientManager>();
     let mcp_tools = match mcp_manager.get_all_tools().await {
         Ok(tools_map) => {
             let mut converted_tools = Vec::new();
@@ -87,17 +89,19 @@ pub async fn call_model(
             Some(converted_tools)
         }
         Err(e) => {
-            eprintln!("Failed to get MCP tools: {}", e);
+            tracing::error!("Failed to get MCP tools: {}", e);
             None
         }
     };
+
+    let all_mcp_tools = loyca_server.merge_with_tools(mcp_tools);
 
     let use_vision = global_config.use_same_model == "true";
 
     let llm_client = LLMClient::from_config(
         global_config,
         stream.unwrap_or(true),
-        mcp_tools,
+        all_mcp_tools,
         0.7, // temperature
         use_vision,
     );
@@ -118,7 +122,7 @@ pub async fn call_model(
                         created_at: chrono::Utc::now(),
                     }) {
                         emit_error(&app_handle_clone, e.to_string().as_str()).ok();
-                        eprintln!("Failed to insert user message: {}", e);
+                        tracing::error!("Failed to insert user message: {}", e);
                     }
                     // assistant message
                     if let Err(e) = sql::queries::insert_message(MessageData {
@@ -129,13 +133,13 @@ pub async fn call_model(
                         created_at: chrono::Utc::now(),
                     }) {
                         emit_error(&app_handle_clone, e.to_string().as_str()).ok();
-                        eprintln!("Failed to insert assistant message: {}", e);
+                        tracing::error!("Failed to insert assistant message: {}", e);
                     }
                 }
             }
             Err(err) => {
                 emit_error(&app_handle_clone, err.to_string().as_str()).ok();
-                eprintln!("LLM completion failed: {}", err);
+                tracing::error!("LLM completion failed: {}", err);
             }
         }
     });
@@ -161,7 +165,7 @@ pub async fn validate_connection(use_vision: bool) -> Result<bool, String> {
     match llm_client.validate_connection().await {
         Ok(result) => Ok(result),
         Err(err) => {
-            eprintln!("LLM connection validation failed: {}", err);
+            tracing::error!("LLM connection validation failed: {}", err);
             Err(err.to_string())
         }
     }

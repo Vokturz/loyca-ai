@@ -79,7 +79,7 @@
             isValid = false;
             console.error(error);
             connectionError =
-                "No valid connection, check your API URL and/or API key";
+                "No valid connection, check your API key and/or URL";
         }
     }
 
@@ -98,7 +98,7 @@
     });
 </script>
 
-<div class="space-y-4 border rounded-lg p-4">
+<div class="space-y-2 border rounded-lg p-4">
     <div class="space-y-1">
         <h3 class="text-lg font-medium">{typeTitle}</h3>
         <p class="text-sm text-muted-foreground">{typeDescription}</p>
@@ -124,7 +124,7 @@
                 );
                 onConfigChange();
             }}
-            class="w-full"
+            class={`w-full ${connectionError ? "border-red-500" : ""}`}
         />
     </div>
 
@@ -170,10 +170,10 @@
                     );
                     onConfigChange();
                 }}
-                class="pl-16"
+                class={`pl-16 ${connectionError ? "border-red-500" : ""}`}
             />
         </div>
-        <div class="flex flex-row gap-x-2 px-none lg:px-20 text-xs underline">
+        <div class="flex flex-row gap-x-2 text-xs underline">
             {#each Object.entries(providers) as [key, value]}
                 <div class="grid w-full items-center gap-1">
                     <button

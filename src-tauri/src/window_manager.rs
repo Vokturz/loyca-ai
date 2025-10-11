@@ -304,14 +304,14 @@ pub mod linux {
                 "enable-animations",
                 self.original_flash_state,
             ) {
-                eprintln!("Failed to restore screenshot flash setting: {}", e);
+                tracing::error!("Failed to restore screenshot flash setting: {}", e);
             }
             if let Err(e) = set_gsettings_bool(
                 "org.gnome.desktop.sound",
                 "event-sounds",
                 self.original_sound_state,
             ) {
-                eprintln!("Failed to restore event sounds setting: {}", e);
+                tracing::error!("Failed to restore event sounds setting: {}", e);
             }
         }
     }
@@ -732,16 +732,14 @@ pub mod linux {
         let json_start = match output_str.find('[') {
             Some(start) => start,
             None => {
-                #[cfg(debug_assertions)]
-                eprintln!("Debug: Could not find start of JSON array '[' in gdbus output.");
+                tracing::error!("Could not find start of JSON array '[' in gdbus output.");
                 return None;
             }
         };
         let json_end = match output_str.rfind(']') {
             Some(end) => end + 1, // Include the closing bracket
             None => {
-                #[cfg(debug_assertions)]
-                eprintln!("Debug: Could not find end of JSON array ']' in gdbus output.");
+                tracing::error!("Could not find end of JSON array ']' in gdbus output.");
                 return None;
             }
         };
@@ -755,11 +753,9 @@ pub mod linux {
         // Parse JSON array
         let windows: Vec<serde_json::Value> = match serde_json::from_str(&json_str) {
             Ok(w) => w,
-            Err(_e) => {
-                #[cfg(debug_assertions)]
-                eprintln!("Debug: Failed to parse JSON: {}", _e);
-                #[cfg(debug_assertions)]
-                eprintln!("Debug: JSON string was: {}", json_str);
+            Err(e) => {
+                tracing::error!("Failed to parse JSON: {}", e);
+                tracing::error!("JSON string was: {}", json_str);
                 return None;
             }
         };
@@ -795,16 +791,16 @@ pub mod linux {
                     let details_json_str = &details_str[json_start..json_end];
 
                     // Parse detailed window info
-                    let detailed_window: serde_json::Value =
-                        match serde_json::from_str(details_json_str) {
-                            Ok(w) => w,
-                            Err(_e) => {
-                                #[cfg(debug_assertions)]
-                                eprintln!("Debug: Failed to parse detailed window JSON: {}", _e);
-                                // Fall back to basic window info if detailed parsing fails
-                                window.clone()
-                            }
-                        };
+                    let detailed_window: serde_json::Value = match serde_json::from_str(
+                        details_json_str,
+                    ) {
+                        Ok(w) => w,
+                        Err(e) => {
+                            tracing::error!("Failed to parse detailed window JSON: {}. Falling back to basic window info.", e);
+                            // Fall back to basic window info if detailed parsing fails
+                            window.clone()
+                        }
+                    };
 
                     let title = detailed_window
                         .get("title")

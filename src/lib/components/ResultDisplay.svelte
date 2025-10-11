@@ -50,7 +50,7 @@
     }
 </script>
 
-<Card.Root class="min-h-[300px] w-full">
+<Card.Root class="min-h-[200px] max-h-[400px] w-full">
     <Card.Header>
         <Card.Title>Result</Card.Title>
         <Card.Description>
@@ -67,7 +67,7 @@
             {/if}
         </Card.Description>
     </Card.Header>
-    <Card.Content class="space-y-4">
+    <Card.Content class="space-y-4 overflow-auto">
         {#if error}
             <Alert.Root variant="destructive">
                 <Terminal class="h-4 w-4" />

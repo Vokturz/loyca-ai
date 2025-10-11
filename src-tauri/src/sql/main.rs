@@ -113,7 +113,7 @@ pub fn init(app: &App) -> Result<(), DataError> {
     let db_path = app_data_dir.join("sqlite.db");
 
     #[cfg(debug_assertions)]
-    println!("Database path: {}", db_path.display());
+    tracing::info!("Database path: {}", db_path.display());
 
     // Create a single connection first to set up the database schema
     unsafe {

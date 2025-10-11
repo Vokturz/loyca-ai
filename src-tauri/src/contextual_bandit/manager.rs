@@ -32,8 +32,7 @@ pub fn save_bandit_agent() -> Result<(), String> {
             .save(&save_path)
             .map_err(|e| format!("Failed to save bandit agent: {}", e))?;
 
-        #[cfg(debug_assertions)]
-        println!("Saved bandit agent to: {}", save_path.display());
+        tracing::info!("Saved bandit agent to: {}", save_path.display());
 
         Ok(())
     } else {
@@ -57,8 +56,7 @@ pub fn load_bandit_agent() -> Result<bool, String> {
     let mut bandit_agent = BANDIT_AGENT.lock().unwrap();
     *bandit_agent = Some(agent);
 
-    #[cfg(debug_assertions)]
-    println!("Loaded bandit agent from: {}", save_path.display());
+    tracing::info!("Loaded bandit agent from: {}", save_path.display());
 
     Ok(true)
 }
@@ -69,23 +67,17 @@ pub fn initialize_bandit_agent() -> Result<(), String> {
     match load_bandit_agent() {
         Ok(true) => {
             // Successfully loaded existing model
-            #[cfg(debug_assertions)]
-            println!("Initialized bandit agent from saved model");
+            tracing::info!("Initialized bandit agent from saved model");
             return Ok(());
         }
         Ok(false) => {
             // No saved model found, create new one
-            #[cfg(debug_assertions)]
-            println!("No saved model found, creating new bandit agent");
+            tracing::info!("No saved model found, creating new bandit agent");
         }
-        Err(e) => {
-            // Error loading, create new one
-            #[cfg(debug_assertions)]
-            println!(
-                "Error loading saved model ({}), creating new bandit agent",
-                e
-            );
-        }
+        Err(e) => tracing::error!(
+            "Error loading saved model ({}), creating new bandit agent",
+            e
+        ),
     }
 
     let device = Device::Cpu;
@@ -120,8 +112,7 @@ pub fn initialize_bandit_agent() -> Result<(), String> {
     let mut bandit_agent = BANDIT_AGENT.lock().unwrap();
     *bandit_agent = Some(agent);
 
-    #[cfg(debug_assertions)]
-    println!(
+    tracing::info!(
         "Initialized new Neural UCB bandit agent with feature_dim={}",
         feature_dim
     );
@@ -300,8 +291,7 @@ pub async fn determine_chosen_arm_and_notify(
                 .select(&contexts_for_agent)
                 .map_err(|e| format!("Failed to select arm: {}", e))?;
 
-            #[cfg(debug_assertions)]
-            println!(
+            tracing::info!(
                 "Bandit agent chose arm: {} (0=no_assist, 1=assist) [g={:.2}, ave_sigma={:.2}, ave_rew={:.2}]",
                 chosen_arm, _g_norm, _ave_sigma, _ave_rew
             );
@@ -356,10 +346,10 @@ pub fn train_bandit_agent(
             .train(&training_context, reward)
             .map_err(|e| format!("Failed to train bandit agent: {}", e))?;
 
-        #[cfg(debug_assertions)]
-        println!(
+        tracing::info!(
             "Trained bandit agent with reward: {:.2} for arm: {}",
-            reward, chosen_arm
+            reward,
+            chosen_arm
         );
 
         sql::queries::insert_bandit_stat(BanditStat {
@@ -374,8 +364,7 @@ pub fn train_bandit_agent(
         // Drop the mutex guard before calling save to avoid deadlock
         drop(bandit_agent);
         if let Err(e) = save_bandit_agent() {
-            #[cfg(debug_assertions)]
-            eprintln!("Failed to save bandit agent: {}", e);
+            tracing::error!("Failed to save bandit agent: {}", e);
         }
 
         Ok(())
@@ -389,8 +378,7 @@ pub fn store_latest_bandit_context(context: &BanditContext) {
     let mut latest_context = LATEST_BANDIT_CONTEXT.lock().unwrap();
     *latest_context = Some(context.clone());
 
-    #[cfg(debug_assertions)]
-    println!("Stored latest bandit context");
+    tracing::info!("Stored latest bandit context");
 }
 
 /// Get the latest stored bandit context
@@ -404,8 +392,7 @@ pub fn drop_latest_bandit_context() {
     let mut latest_context = LATEST_BANDIT_CONTEXT.lock().unwrap();
     *latest_context = None;
 
-    #[cfg(debug_assertions)]
-    println!("Dropped latest bandit context");
+    tracing::info!("Dropped latest bandit context");
 }
 
 /// Delete the bandit model checkpoint from disk
@@ -417,8 +404,7 @@ pub fn delete_bandit_model_checkpoint() -> Result<(), String> {
         std::fs::remove_dir_all(&model_path)
             .map_err(|e| format!("Failed to delete model checkpoint: {}", e))?;
 
-        #[cfg(debug_assertions)]
-        println!("Deleted bandit model checkpoint: {}", model_path.display());
+        tracing::info!("Deleted bandit model checkpoint: {}", model_path.display());
     }
 
     Ok(())
@@ -445,8 +431,7 @@ pub fn restart_bandit() -> Result<(), String> {
     // Reinitialize with fresh model
     initialize_bandit_agent()?;
 
-    #[cfg(debug_assertions)]
-    println!("Successfully restarted bandit");
+    tracing::info!("Successfully restarted bandit");
 
     Ok(())
 }
@@ -473,15 +458,13 @@ pub async fn get_choosen_arm_from_user_intention_id(
             match determine_chosen_arm_and_notify(&app_handle, &bandit_context, from_test).await {
                 Ok(chosen_arm) => Ok(chosen_arm),
                 Err(e) => {
-                    #[cfg(debug_assertions)]
-                    eprintln!("Failed to determine chosen arm: {}", e);
+                    tracing::error!("Failed to determine chosen arm: {}", e);
                     Err(e)
                 }
             }
         }
         Err(e) => {
-            #[cfg(debug_assertions)]
-            eprintln!("Failed to generate bandit context: {}", e);
+            tracing::error!("Failed to generate bandit context: {}", e);
             Err(e)
         }
     }

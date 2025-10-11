@@ -37,8 +37,7 @@ pub async fn send_notification(app_handle: AppHandle, from_test: bool) -> Result
         .emit("notification", &payload)
         .map_err(|e| format!("Failed to emit notification: {}", e))?;
 
-    #[cfg(debug_assertions)]
-    println!("Sent notification with UUID: {}", notification_uuid);
+    tracing::info!("Sent notification with UUID: {}", notification_uuid);
 
     Ok(notification_uuid)
 }
@@ -49,10 +48,11 @@ pub async fn handle_notification_response(
     app_handle: AppHandle,
     response: NotificationResponse,
 ) -> Result<(), String> {
-    #[cfg(debug_assertions)]
-    println!(
+    tracing::info!(
         "Received notification response: {} - {} at {}",
-        response.id, response.action, response.timestamp
+        response.id,
+        response.action,
+        response.timestamp
     );
 
     match manager::get_latest_bandit_context() {
