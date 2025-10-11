@@ -40,7 +40,7 @@ export async function getScreenshotsContext(
 export async function getScreenshotOCR(): Promise<string> {
   try {
     const { lines } = await invoke<{ lines: string[] }>(
-      "take_screenshot_and_process",
+      "extract_text_from_screenshot",
     );
 
     return lines.join("\n");

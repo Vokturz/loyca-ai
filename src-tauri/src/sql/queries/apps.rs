@@ -895,3 +895,60 @@ pub fn get_screenshot_url(window_id: u32) -> Result<String, DataError> {
 
     Ok(screenshot_url)
 }
+
+/// Gets the most recent window info for a window ID
+pub fn get_window_info_by_id(window_id: u32) -> Result<WindowInfoData, DataError> {
+    let conn = get_conn()?;
+
+    let mut stmt = conn.prepare(
+        "SELECT
+            wi.id,
+            wi.title,
+            a.process_name,
+            app_pid,
+            screenshot_data,
+            llm_description,
+            llm_keywords,
+            llm_category,
+            a.focus_time,
+            wi.created_at,
+            wie.description_embedding
+         FROM windows_info wi
+         JOIN apps a ON wi.app_pid = a.pid
+         LEFT JOIN windows_info_embeddings wie ON wi.id = wie.window_id
+         WHERE wi.id = ?1
+         ORDER BY wi.created_at DESC
+         LIMIT 1",
+    )?;
+
+    let window_info = stmt.query_row([window_id.to_string()], |row| {
+        let created_at_str: String = row.get(9)?;
+        let created_at = convert_date_str_to_utc(&created_at_str)?;
+        let screenshot_data: Option<Vec<u8>> = row.get(4)?;
+        let screenshot_url: String = screenshot_data
+            .as_ref()
+            .and_then(|data| crate::helpers::decompress_string(data).ok())
+            .unwrap_or("".to_string());
+        let description_embedding_raw: Vec<_> = row.get(10)?;
+        let description_embedding = description_embedding_raw
+            .iter()
+            .map(|&e| e as f32)
+            .collect();
+
+        Ok(WindowInfoData {
+            window_id: row.get(0)?,
+            title: row.get(1)?,
+            process_name: row.get(2)?,
+            app_pid: row.get(3)?,
+            screenshot_url,
+            llm_description: row.get(5)?,
+            llm_keywords: row.get(6)?,
+            llm_category: row.get(7)?,
+            focus_time: row.get(8)?,
+            created_at,
+            description_embedding,
+        })
+    })?;
+
+    Ok(window_info)
+}

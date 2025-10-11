@@ -1,7 +1,8 @@
 use crate::{
     constants::MAX_ROWS,
     embedding::create_embedding_internal,
-    ocr,
+    llm,
+    // ocr,
     sql::{
         self,
         model::{UserIntentionHistory, WindowInfoData},
@@ -49,12 +50,25 @@ pub async fn semantic_search_screenshots(
     }
 }
 
+// pub async fn get_ocr(app_handle: &AppHandle, screenshot_id: u32) -> Result<String, String> {
+//     match sql::queries::get_screenshot_url(screenshot_id) {
+//         Ok(screenshot_url) => {
+//             if let Ok(ocr_response) =
+//                 ocr::process_image_from_url(app_handle.clone(), screenshot_url).await
+//             {
+//                 Ok(ocr_response.lines.join("\n"))
+//             } else {
+//                 Err("Error processing image".to_string())
+//             }
+//         }
+//         Err(err) => Err(format!("Error getting screenshot URL: {}", err)),
+//     }
+// }
+
 pub async fn get_ocr(app_handle: &AppHandle, screenshot_id: u32) -> Result<String, String> {
-    match sql::queries::get_screenshot_url(screenshot_id) {
-        Ok(screenshot_url) => {
-            if let Ok(ocr_response) =
-                ocr::process_image_from_url(app_handle.clone(), screenshot_url).await
-            {
+    match sql::queries::get_window_info_by_id(screenshot_id) {
+        Ok(window_info) => {
+            if let Ok(ocr_response) = llm::ocr::perform_ocr(app_handle, window_info).await {
                 Ok(ocr_response.lines.join("\n"))
             } else {
                 Err("Error processing image".to_string())
@@ -63,7 +77,6 @@ pub async fn get_ocr(app_handle: &AppHandle, screenshot_id: u32) -> Result<Strin
         Err(err) => Err(format!("Error getting screenshot URL: {}", err)),
     }
 }
-
 #[tauri::command]
 pub async fn semantic_search_window_info(
     app_handle: AppHandle,

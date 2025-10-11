@@ -288,6 +288,8 @@ pub fn run() {
             llm::user_intention::get_user_intentions_command,
             llm::suggestions::generate_fake_suggestion,
             llm::suggestions::screenshots_context,
+            // LLM OCR
+            llm::ocr::extract_text_from_screenshot,
             // Semantic Search
             llm::local_tools::semantic_search_window_info,
             // Embedding service
