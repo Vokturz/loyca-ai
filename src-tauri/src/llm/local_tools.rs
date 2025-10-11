@@ -52,6 +52,9 @@ pub async fn semantic_search_screenshots(
 pub async fn get_ocr(app_handle: &AppHandle, screenshot_id: u32) -> Result<String, String> {
     match sql::queries::get_screenshot_url(screenshot_id) {
         Ok(screenshot_url) => {
+            if screenshot_url.is_empty() {
+                return Ok(String::new());
+            }
             if let Ok(ocr_response) =
                 ocr::process_image_from_url(app_handle.clone(), screenshot_url).await
             {

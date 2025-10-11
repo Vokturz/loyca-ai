@@ -884,14 +884,17 @@ pub fn get_screenshot_url(window_id: u32) -> Result<String, DataError> {
          WHERE wi.id = ?1",
     )?;
 
-    let screenshot_url = stmt.query_row([window_id], |row| {
+    let screenshot_url = match stmt.query_row([window_id], |row| {
         let screenshot_data: Option<Vec<u8>> = row.get(0)?;
         let screenshot_url: String = screenshot_data
             .as_ref()
             .and_then(|data| crate::helpers::decompress_string(data).ok())
-            .unwrap_or("".to_string());
+            .unwrap_or(String::new());
         Ok(screenshot_url)
-    })?;
+    }) {
+        Ok(screenshot_url) => screenshot_url,
+        Err(_) => String::new(),
+    };
 
     Ok(screenshot_url)
 }

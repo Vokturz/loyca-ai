@@ -204,11 +204,24 @@ impl LoycaServer {
         Parameters(args): Parameters<UserContextArgs>,
     ) -> Result<CallToolResult, McpError> {
         match llm::suggestions::screenshots_context(args.hours_ago) {
-            Ok(content) => Ok(CallToolResult::success(vec![Content::text(content)])),
-            Err(_) => Err(McpError::internal_error(
-                "tool_not_found",
-                Some(json!({ "tool": "get_user_context" })),
-            )),
+            Ok(content) => {
+                if content.is_empty() {
+                    Ok(CallToolResult::success(vec![Content::text(
+                        "No context found",
+                    )]))
+                } else {
+                    Ok(CallToolResult::success(vec![Content::text(content)]))
+                }
+            }
+            Err(_err) => {
+                #[cfg(debug_assertions)]
+                println!("Error calling get_user_context: {:?}", _err);
+
+                Err(McpError::internal_error(
+                    "tool_not_found",
+                    Some(json!({ "tool": "get_user_context" })),
+                ))
+            }
         }
     }
 
@@ -261,10 +274,15 @@ impl LoycaServer {
                     )]))
                 }
             }
-            Err(_) => Err(McpError::internal_error(
-                "tool_not_found",
-                Some(json!({ "tool": "semantic_search_screenshots" })),
-            )),
+            Err(_err) => {
+                #[cfg(debug_assertions)]
+                println!("Error calling semantic_search_screenshots: {:?}", _err);
+
+                Err(McpError::internal_error(
+                    "tool_not_found",
+                    Some(json!({ "tool": "semantic_search_screenshots" })),
+                ))
+            }
         }
     }
 
@@ -277,16 +295,21 @@ impl LoycaServer {
             Ok(ocr_response) => {
                 if ocr_response.is_empty() {
                     Ok(CallToolResult::error(vec![Content::text(
-                        "No text found in the screenshot.",
+                        "No screenshot found with the provided ID.",
                     )]))
                 } else {
                     Ok(CallToolResult::success(vec![Content::text(ocr_response)]))
                 }
             }
-            Err(_) => Err(McpError::internal_error(
-                "tool_not_found",
-                Some(json!({ "tool": "ocr_screenshot" })),
-            )),
+            Err(_err) => {
+                #[cfg(debug_assertions)]
+                println!("Error calling ocr_screenshot: {:?}", _err);
+
+                Err(McpError::internal_error(
+                    "tool_not_found",
+                    Some(json!({ "tool": "ocr_screenshot" })),
+                ))
+            }
         }
     }
 
