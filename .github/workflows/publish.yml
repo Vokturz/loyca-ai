@@ -80,9 +80,9 @@ jobs:
             **Loyca.ai v__VERSION__**
 
             Download the installer for your operating system below:
-            - 🐧 Linux (.AppImage, .deb, or .rpm)
-            - 🍎 macOS (.dmg or .tar.gz)
-            - 🪟 Windows (.exe or .msi)
+            - 🐧 Linux (`.AppImage`, `.deb`, or `.rpm`)
+            - 🍎 macOS (`.dmg`, `.tar.gz`)
+            - 🪟 Windows (`.exe`, `.msi`)
           releaseDraft: true
           prerelease: false
           args: ${{ matrix.args }}
