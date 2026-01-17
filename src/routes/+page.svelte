@@ -24,6 +24,7 @@
     } from "lucide-svelte";
     import AssistantEnabledIcon from "$lib/components/AssistantEnabledIcon.svelte";
     import UnderConstructionSection from "$lib/components/UnderConstructionSection.svelte";
+    import ChatHistory from "$lib/components/ChatHistory.svelte";
 
     let activeSection = $state("configuration");
     let showCloseModal = $state(false);
@@ -197,10 +198,9 @@
                 </div>
             {:else if activeSection === "chat-history"}
                 <div class="max-w-6xl mx-auto space-y-8">
-                    <UnderConstructionSection
-                        title="Chat History"
-                        subtitle="Manage your chats and go back to old conversations."
-                    />
+                    <div class="max-w-4xl mx-auto space-y-8">
+                        <ChatHistory />
+                    </div>
                 </div>
             {:else if activeSection === "avatar-customization"}
                 <div class="max-w-6xl mx-auto space-y-8">

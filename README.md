@@ -174,7 +174,7 @@ loyca-ai/
 
 ### 👨‍💻 Frontend
 
-- [ ] Implement the Chat Session component and support going back to older conversations
+- [x] Implement the Chat Session component and support going back to older conversations
 - [ ] Implement the Avatar Customization component, so users can personalize their experience.
 - [ ] Add zoom in/out functionality for the text in the avatar window.
 

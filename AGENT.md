@@ -168,6 +168,7 @@ If you encounter discrepancies or add new features, you must update the document
 - [ ] LLM prompts use XML output format for reliability.
 - [ ] New commands are registered in `lib.rs` and documented.
 - [ ] Documentation in `docs/` is up to date.
+- [ ] Run `pnpm check` and `cd src-tauri && cargo check` to ensure code quality.
 
 ---
 

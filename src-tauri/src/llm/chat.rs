@@ -45,7 +45,7 @@ pub async fn call_model(
     let global_config = sql::get_config()?;
     let mut messages = vec![];
 
-    let actual_session_id = if let Some(session_id) = session_id {
+    let (actual_session_id, is_new_session) = if let Some(session_id) = session_id {
         let history = sql::queries::get_messages_by_session_id(session_id)?;
         for msg in history.iter().take(CONTEXT_WINDOW) {
             messages.push(if msg.role == "system" {
@@ -56,7 +56,7 @@ pub async fn call_model(
                 Message::assistant(msg.content.clone(), None)
             });
         }
-        session_id
+        (session_id, false)
     } else {
         let mut title = prompt.clone();
         title.truncate(20);
@@ -65,7 +65,10 @@ pub async fn call_model(
         } else {
             CHAT_SYSTEM_PROMPT
         };
-        sql::queries::insert_chat_session(title, system_prompt)?
+        (
+            sql::queries::insert_chat_session(title, system_prompt)?,
+            true,
+        )
     };
 
     messages.push(Message::user(prompt.clone(), None));
@@ -140,6 +143,9 @@ pub async fn call_model(
             Err(err) => {
                 emit_error(&app_handle_clone, err.to_string().as_str()).ok();
                 tracing::error!("LLM completion failed: {}", err);
+                if is_new_session {
+                    sql::queries::delete_session_id(actual_session_id).ok();
+                }
             }
         }
     });
@@ -169,4 +175,39 @@ pub async fn validate_connection(use_vision: bool) -> Result<bool, String> {
             Err(err.to_string())
         }
     }
+}
+
+#[tauri::command]
+pub async fn get_all_chat_sessions() -> Result<Vec<sql::model::ChatSession>, String> {
+    sql::queries::get_all_chat_sessions().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn get_chat_sessions(
+    limit: Option<u32>,
+    offset: Option<u32>,
+) -> Result<Vec<sql::model::ChatSession>, String> {
+    let limit = limit.unwrap_or(20);
+    let offset = offset.unwrap_or(0);
+    sql::queries::get_chat_sessions(limit, offset).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn delete_chat_session(session_id: i64) -> Result<(), String> {
+    sql::queries::delete_session_id(session_id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn delete_chat_sessions(session_ids: Vec<i64>) -> Result<(), String> {
+    sql::queries::delete_sessions(session_ids).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn delete_all_chat_sessions() -> Result<(), String> {
+    sql::queries::delete_all_sessions().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn get_chat_history(session_id: i64) -> Result<Vec<MessageData>, String> {
+    sql::queries::get_messages_by_session_id(session_id).map_err(|e| e.to_string())
 }

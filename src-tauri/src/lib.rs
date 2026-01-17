@@ -213,6 +213,15 @@ async fn set_config_value(app_handle: AppHandle, key: &str, value: &str) -> Resu
     Ok(())
 }
 
+#[tauri::command]
+async fn emit_to_avatar(
+    app_handle: AppHandle,
+    event: &str,
+    payload: serde_json::Value,
+) -> Result<(), String> {
+    app_handle.emit(event, payload).map_err(|e| e.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -282,6 +291,13 @@ pub fn run() {
             llm::chat::call_model,
             llm::chat::stop_model,
             llm::chat::validate_connection,
+            llm::chat::get_all_chat_sessions,
+            llm::chat::get_chat_sessions,
+            llm::chat::delete_chat_session,
+            llm::chat::delete_chat_sessions,
+            llm::chat::delete_all_chat_sessions,
+            llm::chat::get_chat_history,
+            emit_to_avatar,
             // Testing purposes
             llm::image_analysis::take_screenshot,
             llm::user_intention::analyze_user_intention_command,

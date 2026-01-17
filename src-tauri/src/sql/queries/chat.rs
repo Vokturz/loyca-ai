@@ -95,3 +95,106 @@ pub fn delete_session_id(session_id: i64) -> Result<(), DataError> {
 
     Ok(())
 }
+
+/// Deletes multiple sessions by their ids
+pub fn delete_sessions(session_ids: Vec<i64>) -> Result<(), DataError> {
+    let mut conn = get_conn()?;
+    let tx = conn.transaction()?;
+
+    for session_id in session_ids {
+        tx.execute(
+            "DELETE FROM chat_messages WHERE session_id = ?",
+            [session_id],
+        )?;
+        tx.execute("DELETE FROM chat_sessions WHERE id = ?", [session_id])?;
+    }
+
+    tx.commit()?;
+    Ok(())
+}
+
+/// Deletes all chat sessions and messages
+pub fn delete_all_sessions() -> Result<(), DataError> {
+    let conn = get_conn()?;
+
+    conn.execute("DELETE FROM chat_messages", [])?;
+    conn.execute("DELETE FROM chat_sessions", [])?;
+
+    Ok(())
+}
+
+/// Get all chat sessions
+pub fn get_all_chat_sessions() -> Result<Vec<crate::sql::model::ChatSession>, DataError> {
+    let conn = get_conn()?;
+
+    let mut stmt = conn.prepare(
+        "SELECT
+            id,
+            title,
+            created_at,
+            updated_at
+         FROM chat_sessions
+         ORDER BY updated_at DESC",
+    )?;
+
+    let chat_sessions = stmt.query_map([], |row| {
+        let created_at_str: String = row.get(2)?;
+        let updated_at_str: String = row.get(3)?;
+        let created_at = convert_date_str_to_utc(&created_at_str)?;
+        let updated_at = convert_date_str_to_utc(&updated_at_str)?;
+
+        Ok(crate::sql::model::ChatSession {
+            id: Some(row.get(0)?),
+            title: row.get(1)?,
+            created_at,
+            updated_at,
+        })
+    })?;
+
+    let mut sessions = Vec::new();
+    for session in chat_sessions {
+        sessions.push(session?);
+    }
+
+    Ok(sessions)
+}
+
+/// Get chat sessions with pagination
+pub fn get_chat_sessions(
+    limit: u32,
+    offset: u32,
+) -> Result<Vec<crate::sql::model::ChatSession>, DataError> {
+    let conn = get_conn()?;
+
+    let mut stmt = conn.prepare(
+        "SELECT
+            id,
+            title,
+            created_at,
+            updated_at
+         FROM chat_sessions
+         ORDER BY updated_at DESC
+         LIMIT ?1 OFFSET ?2",
+    )?;
+
+    let chat_sessions = stmt.query_map(rusqlite::params![limit, offset], |row| {
+        let created_at_str: String = row.get(2)?;
+        let updated_at_str: String = row.get(3)?;
+        let created_at = convert_date_str_to_utc(&created_at_str)?;
+        let updated_at = convert_date_str_to_utc(&updated_at_str)?;
+
+        Ok(crate::sql::model::ChatSession {
+            id: Some(row.get(0)?),
+            title: row.get(1)?,
+            created_at,
+            updated_at,
+        })
+    })?;
+
+    let mut sessions = Vec::new();
+    for session in chat_sessions {
+        sessions.push(session?);
+    }
+
+    Ok(sessions)
+}

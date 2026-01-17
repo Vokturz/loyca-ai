@@ -198,7 +198,7 @@
                 {#if userIntention.id}
                     <div class="pt-4 border-t">
                         <div class="space-y-3">
-                            <Button.Root
+                            <Button
                                 variant="outline"
                                 size="sm"
                                 class="w-full"
@@ -209,7 +209,7 @@
                                 {armLoading
                                     ? "Analyzing..."
                                     : "Get Contextual Bandit Decision"}
-                            </Button.Root>
+                            </Button>
 
                             {#if chosenArm !== null}
                                 <div class="space-y-2">

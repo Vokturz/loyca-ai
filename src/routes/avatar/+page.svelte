@@ -153,7 +153,14 @@
 
         isCallingModel = true;
         error = "";
-        fullMessageContent = "";
+
+        if (chatSessionId) {
+            // Append user message to existing history
+            fullMessageContent += `\n\n---\n\n**User**: ${prompt}\n\n---\n\n**Assistant**: `;
+        } else {
+            fullMessageContent = "";
+        }
+
         setTimeout(() => {
             updateWindowSize();
         }, 100);
@@ -254,14 +261,41 @@
 
         const unlistenSuggestion = await listen<number>(
             "suggestion",
-            (event) => {
-                isCallingModel = true;
+            async (event) => {
                 chatSessionId = event.payload;
                 if (chatSessionId === -1) {
+                    isCallingModel = true;
                     fullMessageContent = "";
                     setTimeout(() => {
                         updateWindowSize();
                     }, 100);
+                } else {
+                    // Load history
+                    try {
+                        const history = await invoke<
+                            { role: string; content: string }[]
+                        >("get_chat_history", {
+                            sessionId: chatSessionId,
+                        });
+
+                        const validMessages = history.filter(
+                            (msg) => msg.role !== "system",
+                        );
+                        if (validMessages.length > 0) {
+                            const lastMessage =
+                                validMessages[validMessages.length - 1];
+                            fullMessageContent = lastMessage.content;
+                        } else {
+                            fullMessageContent = "";
+                        }
+
+                        isMessageVisible = true;
+                        setTimeout(() => {
+                            updateWindowSize();
+                        }, 100);
+                    } catch (err) {
+                        error = `Failed to load history: ${err}`;
+                    }
                 }
             },
         );
