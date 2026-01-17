@@ -11,17 +11,16 @@ Background Task Loop
     ↓
 Capture Screenshot
     ↓
-Compare with Previous (RMS)
+Compare with Previous (image_similarity)
     ↓
 [If sufficiently different]
     ↓
-Analyze with VLM
+Analyze with VLM (XML Output)
     ↓
 Extract: Description, Category, Keywords
     ↓
 Store in Database + Generate Embedding
     ↓
-Update App Focus Time
 ```
 
 ## Components
@@ -34,188 +33,102 @@ Update App Focus Time
 ```rust
 use screenshots::Screen;
 
-pub fn capture_focused_window() -> Result<RgbaImage> {
-    // Get all screens
-    let screens = Screen::all()?;
-    
-    #[cfg(target_os = "windows")]
-    {
-        // Windows implementation using Win32 APIs
-        capture_focused_window_windows()
-    }
-    
-    #[cfg(target_os = "macos")]
-    {
-        // macOS implementation using Core Graphics
-        capture_focused_window_macos()
-    }
-    
-    #[cfg(target_os = "linux")]
-    {
-        // Linux implementation (X11/Wayland)
-        capture_focused_window_linux()
-    }
+pub fn capture_active_window() -> Result<DynamicImage, String> {
+    // Platform-specific implementation to capture the active window
+    // Returns a DynamicImage
 }
 ```
 
 **Platform Notes**:
-- **Windows**: Uses `GetForegroundWindow()` and captures window bounds
-- **macOS**: Uses `CGWindowListCreateImage()` with focused window
-- **Linux X11**: Uses `XGetWindowProperty()` for `_NET_ACTIVE_WINDOW`
-- **Linux Wayland**: Limited access, may capture full screen
+- **Windows**: Uses Win32 APIs
+- **macOS**: Uses Core Graphics
+- **Linux**: Uses X11/Wayland protocols
 
 **Storage**:
-Screenshots are saved to disk with unique UUIDs:
-```rust
-let screenshot_dir = app_data_dir.join("screenshots");
-fs::create_dir_all(&screenshot_dir)?;
-
-let filename = format!("{}.png", Uuid::new_v4());
-let path = screenshot_dir.join(&filename);
-
-image.save(&path)?;
-```
+Screenshots are converted to Data URLs strings for processing and storage logic.
 
 ### 2. Image Comparison
 
-**File**: `src-tauri/src/background_tasks.rs`
+**File**: `src-tauri/src/llm/image_analysis.rs`
 
-Before analyzing every screenshot, we check if it's sufficiently different from the previous one.
+Before analyzing every screenshot, we check if it's sufficiently different from the previous one using `helpers::image_similarity`.
 
-**Method**: Root Mean Square (RMS) difference
+**Method**: RMS (Root Mean Square) difference over RGB channels.
 
 ```rust
-use image_compare::{Algorithm, Metric};
+// src-tauri/src/llm/image_analysis.rs
 
-fn should_analyze_screenshot(
-    current: &DynamicImage,
-    previous: &DynamicImage,
-    threshold: f64,
-) -> bool {
-    let result = image_compare::rgb_hybrid_compare(current, previous)
-        .expect("Image comparison failed");
-    
-    // RMS score: 0.0 = identical, 1.0 = completely different
-    let rms_score = result.score;
-    
-    if rms_score < 0.01 {
-        // Nearly identical - user likely AFK
-        false
-    } else if rms_score < threshold {
-        // Similar but not identical
-        // Only analyze if enough time has passed
-        let time_since_last = get_time_since_last_analysis();
-        time_since_last > MIN_ANALYSIS_INTERVAL
-    } else {
-        // Significantly different - analyze immediately
-        true
+let similarity = helpers::image_similarity(
+    &window_info.screenshot_url,
+    &latest_window_info.screenshot_url,
+).unwrap_or(0.0);
+
+// Logic
+if similarity > AFK_IMAGE_SIMILARITY_THRESHOLD {
+    // Too similar (likely AFK) - Skip
+}
+
+if similarity > IMAGE_SIMILARITY_THRESHOLD {
+    // Similar, check time difference
+    if time_difference < TIME_DIFFERENCE_THRESHOLD {
+        // Skip reprocessing
     }
 }
 ```
 
-**Thresholds**:
-- `RMS_THRESHOLD`: Default `0.15` (configurable in settings)
-- `MIN_ANALYSIS_INTERVAL`: Default `30 seconds`
+**Thresholds** (from `src-tauri/src/constants.rs`):
+- `AFK_IMAGE_SIMILARITY_THRESHOLD`: High similarity (e.g. 0.99)
+- `IMAGE_SIMILARITY_THRESHOLD`: Moderate similarity
+- `TIME_DIFFERENCE_THRESHOLD`: Minimum time interval for similar images
 
 ### 3. Vision Language Model Analysis
 
 **File**: `src-tauri/src/llm/image_analysis.rs`
 
 **System Prompt**:
-```rust
-const ANALYSIS_SYSTEM_PROMPT: &str = r#"
-You are a screen analysis assistant. Analyze the provided screenshot and return:
-1. A concise description of what the user is doing
-2. A category from the predefined list
-3. Relevant keywords (comma-separated)
+The system prompt instructs the model to describe the screenshot and output in **XML format**:
 
-Categories:
-- code editor: Writing code, IDE usage
-- terminal: Command line, shell operations
-- document editor: Word processing, writing documents
-- spreadsheets: Excel, Google Sheets, data tables
-- database tools: SQL editors, database management
-- email app: Email clients, composing/reading emails
-- chat/messaging: Slack, Discord, instant messaging
-- video conferencing: Zoom, Teams, video calls
-- file manager: File explorers, directory browsing
-- music streaming: Spotify, Apple Music, audio streaming
-- video streaming: YouTube, Netflix, video content
-- social media: Twitter, Facebook, Instagram, LinkedIn, Reddit
-- online shopping: E-commerce, shopping websites
-- research/browsing: Web browsing, reading articles, StackOverflow
-- game: Gaming applications
-- other: Anything else
-
-Return JSON format:
-{
-  "description": "Brief description",
-  "category": "category from above",
-  "keywords": ["keyword1", "keyword2", ...]
-}
-"#;
+```xml
+<description>
+A concise description of what the user is doing...
+</description>
+<keywords>keyword1, keyword2, ...</keywords>
+<category>category_name</category>
 ```
+
+**Categories**:
+- `code editor`
+- `terminal`
+- `document editor`
+- `spreadsheets`
+- `database tools`
+- `email app`
+- `chat/messaging`
+- `video conferencing`
+- `file manager`
+- `music streaming`
+- `video streaming`
+- `social media`
+- `online shopping`
+- `research/browsing`
+- `game`
+- `other`
 
 **Few-Shot Examples**:
-The system uses few-shot learning with example screenshot analyses:
+The system uses few-shot learning with example screenshot analyses formatted as User/Assistant messages.
 
+**LLM Request & Parsing**:
 ```rust
-fn build_analysis_messages(screenshot: &[u8]) -> Vec<Message> {
-    vec![
-        Message {
-            role: "system",
-            content: ANALYSIS_SYSTEM_PROMPT.to_string(),
-        },
-        // Example 1
-        Message {
-            role: "user",
-            content: vec![
-                Content::Image(example_1_image),
-            ],
-        },
-        Message {
-            role: "assistant",
-            content: r#"{"description": "User coding in Rust IDE with file explorer open", "category": "code editor", "keywords": ["rust", "IDE", "programming"]}"#.to_string(),
-        },
-        // Example 2...
-        
-        // Actual screenshot to analyze
-        Message {
-            role: "user",
-            content: vec![
-                Content::Image(screenshot.to_vec()),
-            ],
-        },
-    ]
-}
-```
+// src-tauri/src/llm/image_analysis.rs
 
-**LLM Request**:
-```rust
-pub async fn analyze_screenshot(
-    llm_client: &LlmClient,
-    screenshot_bytes: &[u8],
-) -> Result<ScreenshotAnalysis> {
-    let messages = build_analysis_messages(screenshot_bytes);
-    
-    let response = llm_client.chat_completion(
-        messages,
-        Some("gpt-4-vision-preview"), // or configured vision model
-        None, // No tools
-        Some(0.3), // Low temperature for consistent output
-    ).await?;
-    
-    let analysis: ScreenshotAnalysis = serde_json::from_str(&response.content)?;
-    
-    Ok(analysis)
-}
+let (llm_response, _) = llm_client
+    .complete_and_handle(&app_handle, messages)
+    .await?;
 
-#[derive(Deserialize)]
-pub struct ScreenshotAnalysis {
-    pub description: String,
-    pub category: String,
-    pub keywords: Vec<String>,
-}
+// Parse XML content
+let description = helpers::extract_xml_tag_content(&llm_response, "description");
+let keywords = helpers::extract_xml_tag_content(&llm_response, "keywords");
+let category = helpers::extract_xml_tag_content(&llm_response, "category");
 ```
 
 ### 4. Embedding Generation
@@ -226,163 +139,52 @@ After analysis, we generate a vector embedding of the description for semantic s
 
 **Model**: `sentence-transformers/all-MiniLM-L6-v2` (384 dimensions)
 
-```rust
-use candle_core::{Device, Tensor};
-use candle_transformers::models::bert::{BertModel, Config};
-
-pub struct EmbeddingModel {
-    model: BertModel,
-    tokenizer: Tokenizer,
-    device: Device,
-}
-
-impl EmbeddingModel {
-    pub fn new() -> Result<Self> {
-        let device = Device::Cpu;
-        
-        // Load model from HuggingFace
-        let model_id = "sentence-transformers/all-MiniLM-L6-v2";
-        let repo = hf_hub::api::sync::Api::new()?.model(model_id.to_string());
-        
-        let config_path = repo.get("config.json")?;
-        let weights_path = repo.get("model.safetensors")?;
-        
-        let config = Config::from_file(config_path)?;
-        let vb = candle_nn::VarBuilder::from_pth(weights_path, DType::F32, &device)?;
-        let model = BertModel::load(vb, &config)?;
-        
-        let tokenizer = Tokenizer::from_file(repo.get("tokenizer.json")?)?;
-        
-        Ok(Self { model, tokenizer, device })
-    }
-    
-    pub fn embed(&self, text: &str) -> Result<Vec<f32>> {
-        // Tokenize
-        let encoding = self.tokenizer.encode(text, true)?;
-        let tokens = Tensor::new(encoding.get_ids(), &self.device)?;
-        
-        // Forward pass
-        let outputs = self.model.forward(&tokens)?;
-        
-        // Mean pooling
-        let embedding = outputs.mean(1)?;
-        
-        // Normalize
-        let norm = embedding.sqr()?.sum_keepdim(1)?.sqrt()?;
-        let embedding = embedding.broadcast_div(&norm)?;
-        
-        // Convert to Vec<f32>
-        let embedding_vec: Vec<f32> = embedding.to_vec1()?;
-        
-        Ok(embedding_vec)
-    }
-}
-```
-
 **Storage in sqlite-vec**:
-```rust
-pub fn store_screenshot_embedding(
-    db: &Connection,
-    screenshot_id: &str,
-    embedding: &[f32],
-) -> Result<()> {
-    // Convert embedding to bytes
-    let embedding_bytes = embedding.iter()
-        .flat_map(|f| f.to_le_bytes())
-        .collect::<Vec<u8>>();
-    
-    db.execute(
-        "INSERT INTO screenshot_embeddings (screenshot_id, embedding) VALUES (?, ?)",
-        params![screenshot_id, embedding_bytes],
-    )?;
-    
-    Ok(())
-}
-```
+Embeddings are stored in the `screenshot_embeddings` virtual table using `sqlite-vec`.
 
 ### 5. Background Task Loop
 
 **File**: `src-tauri/src/background_tasks.rs`
 
-**Main Loop**:
+The background task `start_automatic_screenshots` runs at a configured interval.
+
 ```rust
-pub async fn start_screenshot_analysis_loop(
-    app_handle: AppHandle,
-    interval_seconds: u64,
-) -> Result<()> {
-    let mut interval = tokio::time::interval(Duration::from_secs(interval_seconds));
-    let mut previous_screenshot: Option<DynamicImage> = None;
-    
+// src-tauri/src/background_tasks.rs
+
+async fn start_automatic_screenshots(...) {
     loop {
         interval.tick().await;
-        
-        // 1. Capture screenshot
-        let screenshot = match capture_focused_window() {
-            Ok(img) => img,
-            Err(e) => {
-                warn!("Screenshot capture failed: {}", e);
-                continue;
+
+        match image_analysis::take_screenshot(...) {
+            Ok(window_info) => {
+                 // Info logged, analysis handled inside take_screenshot
             }
-        };
-        
-        // 2. Check if should analyze
-        let should_analyze = match &previous_screenshot {
-            Some(prev) => should_analyze_screenshot(&screenshot, prev, RMS_THRESHOLD),
-            None => true, // First screenshot
-        };
-        
-        if !should_analyze {
-            debug!("Skipping analysis - screenshot too similar");
-            continue;
+            // ...
         }
-        
-        // 3. Save screenshot to disk
-        let screenshot_id = Uuid::new_v4().to_string();
-        let screenshot_path = save_screenshot(&screenshot, &screenshot_id)?;
-        
-        // 4. Analyze with VLM
-        let screenshot_bytes = encode_image_to_bytes(&screenshot)?;
-        let analysis = analyze_screenshot(&llm_client, &screenshot_bytes).await?;
-        
-        // 5. Store in database
-        store_screenshot(
-            &db,
-            &screenshot_id,
-            &screenshot_path,
-            &analysis,
-        )?;
-        
-        // 6. Generate and store embedding
-        let embedding = embedding_model.embed(&analysis.description)?;
-        store_screenshot_embedding(&db, &screenshot_id, &embedding)?;
-        
-        // 7. Update app focus time
-        update_app_focus_time(&db, &get_focused_app_name()?)?;
-        
-        // 8. Update previous screenshot
-        previous_screenshot = Some(screenshot);
-        
-        info!("Screenshot analyzed: {} - {}", analysis.category, analysis.description);
     }
 }
 ```
 
+The `take_screenshot` function in `image_analysis.rs` handles:
+1. Capture
+2. App info update (`sql::queries::add_app`)
+3. Similarity check (`analyze_image`)
+4. VLM Analysis (`analyze_image`)
+5. Embedding generation
+6. Database storage
+
 ## Configuration
 
 **User-Configurable Settings**:
-- `screenshot_interval`: How often to capture (default: 30 seconds)
-- `rms_threshold`: Image similarity threshold (default: 0.15)
-- `vision_model`: VLM to use for analysis (default: gpt-4-vision-preview)
-- `min_analysis_interval`: Minimum time between analyses (default: 30 seconds)
-
-**Stored in**: `config` table
+- `screenshot_delay`: How often to capture (default: 30 seconds)
+- `similarity_thresholds`: Controlled via constants but related logic handles re-processing frequency.
+- `vision_model`: VLM to use for analysis.
 
 ## Privacy Considerations
 
-1. **Local Storage**: Screenshots stored locally, never sent to cloud (except for LLM analysis)
-2. **Configurable Retention**: Users can set how long to keep screenshots
-3. **Selective Deletion**: Can delete screenshots by category or time range
-4. **Analysis Opt-Out**: Can disable analysis entirely
+1. **Local Storage**: Screenshots are processed locally (unless using a remote OpenAI-compatible API).
+2. **Analysis**: Performed by the configured LLM.
+3. **Storage**: Data stored in local SQLite database.
 
 ## Performance Optimization
 
@@ -420,9 +222,9 @@ fn encode_image_to_bytes(image: &DynamicImage) -> Result<Vec<u8>> {
 ## Related Code
 
 - `src-tauri/src/background_tasks.rs` - Main loop
-- `src-tauri/src/llm/image_analysis.rs` - VLM analysis
-- `src-tauri/src/embedding/mod.rs` - Embedding generation
-- `src-tauri/src/window_manager.rs` - Platform-specific capture
+- `src-tauri/src/llm/image_analysis.rs` - VLM analysis & Logic
+- `src-tauri/src/embedding/service.rs` - Embedding generation
+- `src-tauri/src/window_manager.rs` - Platform-specific capture (via `screenshots` crate)
 - `src-tauri/src/sql/queries/screenshots.rs` - Database operations
 
 ## Debugging
@@ -436,6 +238,7 @@ RUST_LOG=loyca_ai=debug pnpm tauri dev
 ```sql
 SELECT * FROM screenshots ORDER BY timestamp DESC LIMIT 10;
 ```
+
 
 ---
 

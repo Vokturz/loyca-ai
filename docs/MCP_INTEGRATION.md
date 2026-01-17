@@ -57,7 +57,7 @@ The MCP server exposes Loyca.ai's internal data to external MCP clients.
 Extracts the user's context from their recent activity.
 
 **Parameters**: 
-- `time_window_minutes` (optional): Time window in minutes (default: 30)
+- `hours_ago` (optional): The number of hours ago to search for content (default: 1 hour).
 
 **Returns**:
 ```json
@@ -82,7 +82,7 @@ Performs semantic search on screenshot descriptions.
 
 **Parameters**:
 - `query`: Search query string
-- `limit`: Maximum number of results (default: 5)
+- `hours_ago` (optional): The number of hours ago to search for content.
 
 **Returns**:
 ```json
@@ -102,10 +102,10 @@ Performs semantic search on screenshot descriptions.
 
 #### 3. `ocr-screenshot`
 
-Performs OCR on a screenshot using its ID.
+Performs OCR on a screenshot using its internal ID.
 
 **Parameters**:
-- `screenshot_id`: Screenshot UUID
+- `screenshot_id`: Screenshot Internal ID (u32)
 
 **Returns**:
 ```json

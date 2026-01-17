@@ -101,7 +101,7 @@ fn should_analyze_intention(
 
 **System Prompt**:
 ```rust
-const INTENTION_SYSTEM_PROMPT: &str = r#"
+const USER_INTENTION_SYSTEM_PROMPT: &str = r#"
 You are an intelligent assistant analyzing user behavior from their screen activity.
 
 Based on the user's recent screenshots and app usage, determine:
@@ -110,122 +110,55 @@ Based on the user's recent screenshots and app usage, determine:
 3. Relevant keywords
 
 States:
-- flowing: Deep productive flow, making clear progress on cohesive work
-- struggling: Signs of difficulty, confusion, frequent error searching
-- idle: Minimal activity, passive consumption, low engagement
-- focused: Concentrated on single task, high attention
-- learning: Actively consuming educational content to acquire skills
-- communicating: Engaged in email, chat, video calls
-- entertaining: Leisure activities (gaming, social media, video streaming)
+- flowing
+- struggling
+- idle
+- focused
+- learning
+- communicating
+- entertaining
 
-Return JSON:
-{
-  "intention": "Brief description of what user is trying to do",
-  "state": "one of the states above",
-  "keywords": ["keyword1", "keyword2", ...],
-  "confidence": 0.0-1.0
-}
+Return XML format:
+<intention>Description of intention</intention>
+<state>state_name</state>
+<keywords>keyword1, keyword2</keywords>
 "#;
 ```
 
 **Few-Shot Examples**:
-```rust
-fn build_intention_messages(context: &UserActivityContext) -> Vec<Message> {
-    vec![
-        Message::system(INTENTION_SYSTEM_PROMPT),
-        
-        // Example 1: Coding flow
-        Message::user(format!(
-            "Screenshots: [code editor with Rust file, terminal with cargo build success]
-            Apps: [VSCode: 180s, Terminal: 45s]
-            Time: Monday 14:30"
-        )),
-        Message::assistant(r#"{
-            "intention": "Developing Rust application with successful compilation",
-            "state": "flowing",
-            "keywords": ["rust", "development", "programming", "compilation"],
-            "confidence": 0.9
-        }"#),
-        
-        // Example 2: Research/struggling
-        Message::user(format!(
-            "Screenshots: [StackOverflow error page, Google search 'rust lifetime error', documentation page]
-            Apps: [Chrome: 240s, VSCode: 30s]
-            Time: Tuesday 16:45"
-        )),
-        Message::assistant(r#"{
-            "intention": "Debugging Rust lifetime errors and seeking solutions",
-            "state": "struggling",
-            "keywords": ["rust", "debugging", "lifetime", "error", "research"],
-            "confidence": 0.85
-        }"#),
-        
-        // ... more examples
-        
-        // Actual context
-        Message::user(format_context(context)),
-    ]
-}
+The examples in `get_few_shot_messages()` use pairs of `<analysis_request>` and corresponding XML assistant responses.
 
-fn format_context(context: &UserActivityContext) -> String {
-    format!(
-        "Screenshots: {}
-        Apps: {}
-        Time: {}
-        Previous: {}",
-        context.recent_screenshots.iter()
-            .map(|s| format!("[{}: {}]", s.category, s.description))
-            .collect::<Vec<_>>()
-            .join(", "),
-        context.active_apps.iter()
-            .map(|a| format!("{}: {}s", a.name, a.total_focus_time))
-            .collect::<Vec<_>>()
-            .join(", "),
-        context.time_of_day,
-        context.previous_intention.as_deref().unwrap_or("None"),
-    )
-}
+```xml
+<analysis_request>
+<applications>
+...
+</applications>
+</analysis_request>
 ```
 
-**LLM Request**:
-```rust
-pub async fn analyze_user_intention(
-    llm_client: &LlmClient,
-    context: &UserActivityContext,
-) -> Result<UserIntentionAnalysis> {
-    // Check if should skip (context unchanged)
-    let latest_keywords: Vec<String> = context.recent_screenshots
-        .iter()
-        .flat_map(|s| s.keywords.split(',').map(String::from))
-        .collect();
-    
-    if let Some(prev_keywords) = &context.previous_keywords {
-        if !should_analyze_intention(&latest_keywords, prev_keywords, 0.7) {
-            debug!("Skipping intention analysis - context unchanged");
-            return Err(anyhow!("Context unchanged"));
-        }
-    }
-    
-    let messages = build_intention_messages(context);
-    
-    let response = llm_client.chat_completion(
-        messages,
-        None, // Use default chat model
-        None, // No tools
-        Some(0.3), // Low temperature
-    ).await?;
-    
-    let analysis: UserIntentionAnalysis = serde_json::from_str(&response.content)?;
-    
-    Ok(analysis)
-}
+**Assistant Response**:
+```xml
+<intention>User is developing...</intention>
+<state>flowing</state>
+<keywords>Rust, coding</keywords>
+```
 
-#[derive(Deserialize)]
-pub struct UserIntentionAnalysis {
-    pub intention: String,
-    pub state: String,
-    pub keywords: Vec<String>,
-    pub confidence: f64,
+**LLM Request & Parsing**:
+```rust
+// src-tauri/src/llm/user_intention.rs
+
+let (llm_response, _) = llm_client
+    .complete_and_handle(&app_handle, messages)
+    .await?;
+
+// Parse XML
+let (intention, state, keywords) = parse_intention_response(&llm_response)?;
+
+fn parse_intention_response(response: &str) -> Result<(String, String, String), String> {
+    let intention = helpers::extract_xml_tag_content(response, "intention")?;
+    let state = helpers::extract_xml_tag_content(response, "state")?;
+    let keywords = helpers::extract_xml_tag_content(response, "keywords").unwrap_or_default();
+    // ...
 }
 ```
 

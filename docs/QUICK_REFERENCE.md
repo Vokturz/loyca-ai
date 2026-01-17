@@ -407,20 +407,6 @@ rm ~/.loyca-ai/loyca.db
 - `README.md` - User-facing documentation
 - `docs/` - Detailed technical documentation
 
-## Keyboard Shortcuts (Development)
-
-**Tauri Dev Window**:
-- `Ctrl/Cmd + R`: Reload page
-- `Ctrl/Cmd + Shift + I`: Open DevTools
-- `Ctrl/Cmd + Q`: Quit app
-
-**VS Code**:
-- `Ctrl/Cmd + P`: Quick file open
-- `Ctrl/Cmd + Shift + P`: Command palette
-- `F12`: Go to definition
-- `Shift + F12`: Find all references
-
 ---
 
 **Last Updated**: 2026-01-17
-**Quick Reference for**: Developers and AI assistants working on Loyca.ai

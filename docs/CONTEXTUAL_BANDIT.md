@@ -88,34 +88,51 @@ Rewards depend on **user action** and **user state**.
 ```rust
 impl BanditContext {
     pub fn compute_reward(&self, arm: usize, user_action: UserAction) -> f32 {
-        match (arm, user_action) {
-            (0, _) => {
+        const NO_ASSIST: usize = 0;
+        const ASSIST: usize = 1;
+
+        match arm {
+            NO_ASSIST => {
                 // Arm 0: Staying silent
                 match self.user_state.as_str() {
-                    "flowing" => 1.0,      // Good to stay silent when flowing
-                    "struggling" => -0.5,  // Bad to stay silent when struggling
-                    "idle" => 0.5,         // Neutral
+                    "flowing" | "focused" => 1.0, // Good to stay silent when productive
+                    "struggling" => -1.0,         // Bad to stay silent when struggling
+                    "idle" => -0.3,               // Slightly negative
                     _ => 0.0,
                 }
+                // (Plus transition penalties...)
             }
-            (1, UserAction::Accept) => {
-                // Arm 1: Offered help and user accepted
-                match self.user_state.as_str() {
-                    "struggling" => 2.0,   // Excellent timing
-                    "focused" => 1.0,      // Good
-                    "flowing" => -0.5,     // Interruption during flow
-                    _ => 0.5,
-                }
-            }
-            (1, UserAction::Reject) => {
-                // Arm 1: Offered help but user rejected
-                -1.0  // Bad timing
-            }
-            (1, UserAction::Ignore) => {
-                // Arm 1: Offered help but user ignored
-                match self.user_state.as_str() {
-                    "idle" | "entertaining" => -0.2,  // Not engaged
-                    _ => -0.5,  // Interruption
+            ASSIST => {
+                match user_action {
+                    UserAction::Accept => {
+                        // Arm 1: Offered help and user accepted
+                        let base_reward = match self.user_state.as_str() {
+                            "struggling" => 1.0,
+                            "idle" => 0.7,
+                            "learning" => 0.6,
+                            "focused" | "flowing" => 0.3,
+                            _ => 0.1,
+                        };
+                        // (Plus bonus for helping when many transitions...)
+                        base_reward
+                    }
+                    UserAction::Reject => {
+                        // Arm 1: Offered help but user rejected
+                         match self.user_state.as_str() {
+                            "flowing" | "focused" => -1.0, // Terrible interruption
+                            "struggling" => -0.2,
+                            _ => -0.5,
+                        }
+                    }
+                    UserAction::Omit => {
+                        // Arm 1: Offered help but user ignored (timed out)
+                        match self.user_state.as_str() {
+                            "flowing" | "focused" => -0.5,
+                            "struggling" => -0.1,
+                            _ => -0.3,
+                        }
+                    }
+                    _ => 0.0,
                 }
             }
             _ => 0.0,
@@ -125,9 +142,9 @@ impl BanditContext {
 ```
 
 **Design Philosophy**:
-- **High rewards** when assistance is well-timed (struggling user accepts)
-- **Penalties** for interrupting flow or being ignored
-- **Neutral/positive** for staying silent during productive states
+- **High rewards** when assistance is accepted by a struggling user.
+- **Heavy Penalties** for interrupting flow (`flowing` or `focused`).
+- **Nuanced logic** for "Omitted" (ignored) notifications vs explicit Rejections.
 
 #### 3. Neural UCB-Diag Algorithm (`neural_ucb_diag.rs`)
 
